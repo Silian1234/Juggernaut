@@ -13,5 +13,47 @@
   "BossBackDamage": 1,
   "BossGrenadeDamage": 0.4,
   "BossGrenadeRadius": 0.5,
-  "BossFireInterval": 0.6
+  "BossFireInterval": 0.6,
+  "JumpHeight": 2,
+  "ArmorDurability": {
+    "torso": 85,
+    "side": 85,
+    "collar": 85,
+    "shoulder": 85,
+    "forearm": 85,
+    "groin": 85,
+    "thigh": 85,
+    "calf": 85,
+    "helmet_top": 85,
+    "helmet_back": 85,
+    "helmet_ears": 85,
+    "helmet_face": 85
+  },
+  "SetLootChance": 1,
+  "SetLootMaps": [
+    "laboratory",
+    "rezervbase",
+    "interchange",
+    "lighthouse",
+    "tarkovstreets"
+  ],
+  "CellLootChance": 25,
+  "CellLootMaps": [
+    "bigmap",
+    "factory4_day",
+    "factory4_night",
+    "interchange",
+    "laboratory",
+    "labyrinth",
+    "lighthouse",
+    "rezervbase",
+    "sandbox",
+    "sandbox_high",
+    "shoreline",
+    "tarkovstreets",
+    "woods"
+  ],
+  "BossMaps": [
+    "laboratory"
+  ]
 }

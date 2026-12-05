@@ -36,10 +36,10 @@ public class JuggernautBossSpawner(ISptLogger<JuggernautBossSpawner> log)
 
         var labs = id == "laboratory";
         var test = cfg.BossTestMode;
-        if (!labs && !test) return;
+        if (!test && !JuggernautSettings.OnMap(cfg.BossMaps, id)) return;
         var chance = test ? 100 : JuggernautSettings.Clamp(cfg.BossChance, 0, 100, 25);
         if (chance <= 0) return;
-        var zone = labs ? "BotZoneBasement,BotZoneFloor1,BotZoneFloor2" : id.StartsWith("factory4") ? "BotZone" : "";
+        var zone = labs ? "BotZoneBasement,BotZoneFloor1,BotZoneFloor2" : id.StartsWith("factory4") ? "BotZone" : test ? "" : BossZones(map);
 
         map.BossLocationSpawn.Add(new BossLocationSpawn
         {
@@ -63,17 +63,30 @@ public class JuggernautBossSpawner(ISptLogger<JuggernautBossSpawner> log)
         }
         log.Info($"[Juggernaut] boss spawn added on {id}: {chance}%{(test ? " (test mode, forced, ~10 s)" : "")}, zone '{(zone == "" ? "any" : zone)}', hostile entries {marked}");
     }
+
+    /// <summary>Outside Labs and Factory: the zones the map's own bosses spawn in (known boss zones of that map).</summary>
+    private static string BossZones(LocationBase map)
+    {
+        var zones = map.BossLocationSpawn
+            .Where(b => b != null && b.BossName != JuggernautBoss.BossName && b.BossName?.StartsWith("boss", StringComparison.OrdinalIgnoreCase) == true &&
+                        !string.IsNullOrWhiteSpace(b.BossZone))
+            .SelectMany(b => b.BossZone.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.Ordinal).ToList();
+        return string.Join(",", zones);
+    }
 }
 
 [Injectable]
 public class JuggernautSpawnPatch : AbstractPatch
 {
     private static JuggernautBossSpawner _spawner;
+    private static JuggernautRaidLoot _loot;
     private static ISptLogger<JuggernautSpawnPatch> _log;
 
-    public JuggernautSpawnPatch(JuggernautBossSpawner spawner, ISptLogger<JuggernautSpawnPatch> log) : base("JuggernautSpawnPatch")
+    public JuggernautSpawnPatch(JuggernautBossSpawner spawner, JuggernautRaidLoot loot, ISptLogger<JuggernautSpawnPatch> log) : base("JuggernautSpawnPatch")
     {
         _spawner = spawner;
+        _loot = loot;
         _log = log;
     }
 
@@ -81,10 +94,13 @@ public class JuggernautSpawnPatch : AbstractPatch
         AccessTools.Method(typeof(LocationLifecycleService), nameof(LocationLifecycleService.GenerateLocationAndLoot));
 
     [PatchPostfix]
-    public static void Postfix(LocationBase __result)
+    public static void Postfix(LocationBase __result, bool generateLoot)
     {
         try { _spawner?.Apply(__result); }
         catch (Exception ex) { _log?.Error($"[Juggernaut] boss spawn failed: {ex}"); }     // never break the raid start
+        if (!generateLoot) return;
+        try { _loot?.AddSet(__result); }
+        catch (Exception ex) { _log?.Error($"[Juggernaut] set loot failed: {ex}"); }
     }
 }
 

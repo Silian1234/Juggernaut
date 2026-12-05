@@ -2,10 +2,11 @@
 //   Suit    — Kora-Kulon clone, NO removable parts: built-in class 6 Aramid inserts on every FBA zone, 45 kg.
 //             Native ConflictingItems: every other headwear and every armored rig (the set rule, always on).
 //   Helmet  — Vulkan-5 clone, closed full face: built-in class 6 Aramid on top/back/ears/face (eyes+jaw), blocks face cover
-//             and eyewear, earpiece stays free; slot mod_nvg takes only the thermal module.
+//             and eyewear, earpiece stays free; slot mod_nvg takes the thermal module (default) or any stock night vision device.
 //   Module  — T-7 thermal clone (a real head thermal: N toggles it, the on/off state is saved with the item);
 //             the client replaces the thermal picture with the red outline.
 //   Cell    — Portable Powerbank clone (1x2); the suit consumes one from the inventory every DrainMinutes (client).
+// Max durability of every armor zone comes from config.json (F12, applied at server start; see JuggernautProfileFix).
 // Models come from art/ bundles when present (see bundles.json); until then the donors' vanilla models are used.
 using System;
 using System.Collections.Generic;
@@ -44,6 +45,11 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
     private const string RacHeadset = "5a16b9fffcdbcb0176308b34";     // Ops-Core FAST RAC Headset (helmet-mounted; donor of the built-in ears)
     private static readonly string Ears = Id("item.ears");             // built-in headset, Ops-Core AMP sound profile
     private const string InsertDonor = "6575d9a79e27f4a85e08112d";    // Redut-T5 built-in soft insert
+    private const string NightVision = "5a2c3a9486f774688b05e574";    // base class of the stock night vision devices
+    /// <summary>Armor part template -> durability zone key (JuggernautSettings.ArmorZones).</summary>
+    public static readonly Dictionary<string, string> PartZones = new();
+    /// <summary>Every template that belongs to the set's own parts (inserts, module, ears).</summary>
+    public static readonly HashSet<string> OwnParts = new();
     private const string ArmorSlotProto = "64479fdf9731c8fadc0642c1";
     private const string ModSlotProto = "55d30c4c4bdc2db4468b457e";
     private const string Ragman = "5ac3b934156ae10c4430e83c";
@@ -55,8 +61,8 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         HbMounts = "5b5f755f86f77447ec5d770e", HbEnergy = "5b47574386f77428ca22b2ed", HbPlates = "5b5f704686f77447ec5d76d7";
     private const string ModelDir = "assets/content/items/equipment/juggernaut/";
 
-    // class 6 Aramid, same scale as FullBodyArmor class 6 (durability 85; plates 0.30 / soft 0.36 blunt)
-    private const double Durability = 85, BluntSoft = 0.36, BluntPlate = 0.30;
+    // class 6 Aramid, same scale as FullBodyArmor class 6 (durability 85 by default, per zone in config.json; plates 0.30 / soft 0.36 blunt)
+    private const double BluntSoft = 0.36, BluntPlate = 0.30;
 
     private record Zone(string Key, double Blunt, string[] Colliders, string[] Plates);
     private static readonly Zone[] SuitZones =
@@ -133,17 +139,24 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
     private string Insert(string key, string[] colliders, string[] plates, double blunt)
     {
         var id = Id("insert." + key);
-        var item = Clone(id, InsertDonor, HbPlates, 30000, "jug.insert");
-        var p = item.Properties;
+        Armor(Clone(id, InsertDonor, HbPlates, 30000, "jug.insert").Properties, key, colliders, plates, blunt);
+        PartZones[id] = key;
+        OwnParts.Add(id);
+        return id;
+    }
+
+    // class 6 Aramid, max durability of its zone; the weight is on the frame / helmet shell
+    private static void Armor(TemplateItemProperties p, string zone, string[] colliders, string[] plates, double blunt)
+    {
+        var durability = JuggernautSettings.Durability(zone);
         p.ArmorClass = 6;
         p.ArmorMaterial = ArmorMaterial.Aramid;
-        p.MaxDurability = Durability; p.Durability = Durability;
+        p.MaxDurability = durability; p.Durability = durability;
         p.ArmorColliders = colliders.ToList();
         p.ArmorPlateColliders = plates.ToList();
         p.BluntThroughput = blunt;
         p.ArmorType = "Heavy";
-        p.Weight = 0;     // the weight is on the frame / helmet shell
-        return id;
+        p.Weight = 0;
     }
 
     private static Slot ArmorSlot(string parent, string name, string plate, string[] colliders, string[] plates) => new()
@@ -155,6 +168,21 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
             ArmorColliders = colliders.ToList(), ArmorPlateColliders = plates.ToList(), BluntDamageReduceFromSoftArmor = false
         } } }
     };
+
+    /// <summary>The part a slot comes with: its built-in insert, else the thermal module for mod_nvg, else the first allowed item.</summary>
+    public static MongoId? DefaultPart(Slot slot)
+    {
+        var f = slot?.Properties?.Filters?.FirstOrDefault();
+        if (f == null) return null;
+        if (f.Plate.HasValue) return f.Plate.Value;
+        var module = new MongoId(Module);
+        if (f.Filter?.Contains(module) == true) return module;
+        return f.Filter?.FirstOrDefault();
+    }
+
+    /// <summary>A fresh, full-durability suit or helmet with all its parts (new ids); the root has no parent.</summary>
+    public List<Item> BuildKit(string tpl) =>
+        Kit(new MongoId(), new MongoId(tpl), Items[new MongoId(tpl)].Properties.Slots?.ToList() ?? new List<Slot>(), false, 0);
 
     private Prefab Model(string bundle, Prefab fallback)
     {
@@ -178,6 +206,7 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         module.Slots = new List<Slot>();
         module.Weight = 0.6;
         module.Prefab = Model("item_juggernaut_thermal_module.bundle", module.Prefab);
+        OwnParts.Add(Module);
 
         // ---- built-in ears: RAC clone with the Ops-Core AMP sound profile, locked into the helmet
         var ears = Clone(Ears, RacHeadset, HbMounts, 150000, "jug.ears").Properties;
@@ -185,14 +214,20 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         ears.AmbientVolume = -65; ears.DryVolume = -60; ears.HighpassFreq = 200; ears.HighpassResonance = 2.2;
         ears.CompressorAttack = 35; ears.CompressorRelease = 160;
         ears.Weight = 0;
+        OwnParts.Add(Ears);
 
         // ---- helmet
         var helmet = Clone(Helmet, HelmetDonor, HbHelmets, 10000000, "jug.helmet").Properties;
         var hSlots = HelmetSlots.Select(s => ArmorSlot(Helmet, s.Slot, Insert(s.Key, s.Colliders, new string[0], BluntSoft), s.Colliders, new string[0])).ToList();
+        // one slot, one device: the thermal module (comes with the helmet) or any stock night vision device, swappable.
+        // The module goes first: kits, presets and the boss take the first entry.
+        var nightVision = items.Values.Where(t => t.Type == "Item" && t.Parent == new MongoId(NightVision)).Select(t => t.Id).ToList();
+        var nvgFilter = new HashSet<MongoId> { new MongoId(Module) };
+        foreach (var nvg in nightVision) nvgFilter.Add(nvg);
         hSlots.Add(new Slot
         {
             Id = Id("helmet.slot.mod_nvg"), Name = "mod_nvg", Parent = Helmet, Prototype = ModSlotProto, Required = false, MergeSlotWithChildren = false,
-            Properties = new SlotProperties { Filters = new List<SlotFilter> { new() { Filter = new HashSet<MongoId> { new MongoId(Module) }, Locked = true } } }
+            Properties = new SlotProperties { Filters = new List<SlotFilter> { new() { Filter = nvgFilter, Locked = false } } }
         });
         hSlots.Add(new Slot
         {
@@ -228,15 +263,17 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         Sell(assort, presets, Cell, new List<Slot>(), 2, 8000, 0, null);
 
         // ---- Fence never sells the set (his random presets would also pick up the built-in helmet modules)
-        foreach (var id in new[] { Suit, Helmet, Module, Cell, Ears }.Concat(zoneIds.Values).Concat(hSlots.Select(x => x.Properties.Filters.Single().Filter.First().ToString())))
+        foreach (var id in new[] { Suit, Helmet, Cell }.Concat(OwnParts))
             traderConfig.Fence.Blacklist.Add(new MongoId(id));
 
         // ---- client messages, localized through the game's own locale tables
         foreach (var (lang, table) in locales.Global)
             table.AddTransformer(t => { foreach (var k in Texts.MessageKeys) t[k] = Texts.Get(lang, k); return t; });
 
-        log.Success($"[Juggernaut] registered: suit ({suit.Slots.Count()} built-in class 6 slots, {suit.ConflictingItems.Count()} conflicts), helmet, thermal module, power cell; " +
-                    $"models {(suit.Prefab.Path.StartsWith(ModelDir) ? "custom" : "vanilla fallback")}; drain every {cfg.DrainMinutes} min");
+        log.Success($"[Juggernaut] registered: suit ({suit.Slots.Count()} built-in class 6 slots, {suit.ConflictingItems.Count()} conflicts), " +
+                    $"helmet (mod_nvg: thermal module or {nightVision.Count} stock NVGs), thermal module, power cell; " +
+                    $"models {(suit.Prefab.Path.StartsWith(ModelDir) ? "custom" : "vanilla fallback")}; drain every {cfg.DrainMinutes} min; " +
+                    $"max durability {string.Join(", ", JuggernautSettings.ArmorZones.Select(z => $"{z} {JuggernautSettings.Durability(z)}"))}");
     }
 
     private void Sell(TraderAssort assort, Dictionary<MongoId, Preset> presets, string tpl, List<Slot> slots, int loyalty, int price, int limit, string presetName)
@@ -262,7 +299,7 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         var kit = new List<Item> { new() { Id = rootId, Template = tpl, ParentId = forSale ? "hideout" : null, SlotId = forSale ? "hideout" : null, Upd = upd } };
         foreach (var slot in slots)
         {
-            var f = slot.Properties.Filters.Single(); var plate = f.Plate ?? f.Filter.First();   // armor insert, or the built-in mod
+            var plate = DefaultPart(slot).Value;   // armor insert, or the built-in mod
             var max = Items[plate].Properties.MaxDurability ?? 0;
             kit.Add(new Item { Id = new MongoId(), Template = plate, ParentId = rootId.ToString(), SlotId = slot.Name,
                 Upd = max > 0 ? new Upd { Repairable = new UpdRepairable { Durability = max, MaxDurability = max } } : null });

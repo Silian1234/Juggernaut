@@ -112,8 +112,10 @@ namespace JuggernautClient
         {
             int tier = JugTiers.Tier(MovementPlayer(__instance.MovementContext));
             if (_jumpImpulse == null || tier == 0) return;
+            float height = tier == (int)SetMode.Powered ? JugTiers.PoweredJump() : JugTiers.Jump[tier];
+            if (height == 1f) return;
             var v = (Vector3)_jumpImpulse.GetValue(__instance);
-            v.y *= Mathf.Sqrt(JugTiers.Jump[tier]);   // height ~ v^2
+            v.y *= Mathf.Sqrt(height);   // height ~ v^2
             _jumpImpulse.SetValue(__instance, v);
         }
 

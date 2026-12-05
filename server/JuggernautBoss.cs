@@ -189,8 +189,7 @@ public class JuggernautBoss(TemplateTable templates, BotTable botTable, BotConfi
             var d = mods[new MongoId(tpl)] = new Dictionary<string, HashSet<MongoId>>();
             foreach (var slot in items[new MongoId(tpl)].Properties.Slots ?? Enumerable.Empty<Slot>())
             {
-                var f = slot.Properties?.Filters?.FirstOrDefault();
-                var part = f?.Plate ?? f?.Filter?.FirstOrDefault();
+                var part = JuggernautItems.DefaultPart(slot);   // plate / insert, the thermal module in mod_nvg
                 if (part == null) { warnings.Add($"{tpl} slot {slot.Name} has no filter"); continue; }
                 d[slot.Name] = new HashSet<MongoId> { part.Value };
                 modChances[slot.Name.ToLowerInvariant()] = 100;

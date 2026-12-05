@@ -57,7 +57,9 @@ public class JuggernautInsurancePatch : AbstractPatch
             foreach (var part in inventory.GetItemWithChildren(root.Id, excludeStoredItems: true))
             {
                 var id = part.Id.ToString();
-                if (id == root.Id.ToString() || !present.Add(id)) continue;
+                // only the set's own parts (inserts, torso plates, thermal module, ears): a stock NVG in the helmet follows
+                // the game's own insurance rules, like any other attachment
+                if (id == root.Id.ToString() || !JuggernautItems.OwnParts.Contains(part.Template.ToString()) || !present.Add(id)) continue;
                 added.Add(new InsuranceEquipmentPkg { SessionId = sessionId, PmcData = profile, ItemToReturnToPlayer = part with { }, TraderId = pkg.TraderId });
                 count++;
             }

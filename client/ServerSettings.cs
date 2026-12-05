@@ -1,6 +1,7 @@
 // Server-side settings (config.json of the server mod): read from /juggernaut/settings, changed via
 // /juggernaut/settings/update. The server is the source of truth; only the settings owner may change them.
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using SPT.Common.Http;
 
@@ -12,9 +13,18 @@ namespace JuggernautClient
         public bool ThermalEnabled = true;
         public float ThermalRange = 250f;
         public string OutlineColor = "#FF1A1A";
+        // suit: jump height multiplier while powered (live), max durability per armor zone (server start)
+        public float JumpHeight = 2f;
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)] public Dictionary<string, float> ArmorDurability;
+        // raid loot (maps are server map ids)
+        public float SetLootChance = 1f;
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<string> SetLootMaps;
+        public float CellLootChance = 25f;
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<string> CellLootMaps;
         // raid boss (server contract: BossEnabled .. BossFireInterval)
         public bool BossEnabled = true;
         public float BossChance = 25f;
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)] public List<string> BossMaps;
         public bool BossTestMode;
         public bool BossTestUnarmed;
         public float BossHealth = 1.5f;
