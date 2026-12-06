@@ -6,7 +6,7 @@
 | Item | Price | What it is |
 |---|---|---|
 | **Juggernaut suit** | 15 000 000 ₽ | Full-body **class 6 Aramid** armor on a powered exoskeleton frame, 45 kg. Torso, sides, neck, shoulders, forearms, groin, thighs and calves are all covered. |
-| **Juggernaut helmet** | 10 000 000 ₽ | Closed full-face **class 6 Aramid** helmet with a **built-in active headset** (Ops-Core AMP sound profile). Its device mount comes with the **thermal targeting module**; it also takes any stock night vision device instead. |
+| **Juggernaut helmet** | 10 000 000 ₽ | Closed full-face **class 6 Aramid** helmet with a **built-in active headset** (Ops-Core AMP sound profile). Its device mount comes with the **thermal targeting module**; it also takes any stock night vision device, or a helmet NVG mount (**Norotos TATM**, **Wilcox L4G24**) with a T-7 or another device. |
 | **Power cell** | 8 000 ₽ (LL2, unlimited) | One cell powers the set for **5 minutes**. Also found in raids, in the same containers as the portable powerbank. |
 
 The suit and the helmet work only as a set. While the suit is worn, no other helmet, face cover, glasses or armored rig can be equipped.
@@ -31,7 +31,7 @@ In raid the suit takes power cells **from your inventory by itself**: one cell e
 ## Thermal targeting
 The module is a head thermal device: press **N** (the game's goggles key) to toggle it. It stays on between raids, like any thermal or NVG. Enemies get a **thin bright red outline**; the picture itself is not changed, no thermal filter. Works through **scopes** and **glass**, not through walls. Range 250 m. Works only while the set is powered.
 
-With a stock **night vision device** in the helmet's mount instead of the module, N toggles the game's own night vision, without outlines.
+With a stock **night vision device** (directly or on a Norotos TATM / Wilcox L4G24 mount, T-7 included) instead of the module, N toggles the game's own device, without outlines.
 
 ## Found in raid
 Very rarely the whole set (suit and helmet together) lies somewhere on **Labs, Reserve, Interchange, Lighthouse and Streets** (1% per raid by default, one roll for both items). Power cells turn up in containers on every map. Chances and maps are in F12.

@@ -46,6 +46,15 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
     private static readonly string Ears = Id("item.ears");             // built-in headset, Ops-Core AMP sound profile
     private const string InsertDonor = "6575d9a79e27f4a85e08112d";    // Redut-T5 built-in soft insert
     private const string NightVision = "5a2c3a9486f774688b05e574";    // base class of the stock night vision devices
+    private const string ThermalVision = "5d21f59b6dbe99052b54ef83";  // base class of the head thermal devices (T-7)
+    private const string MountClass = "55818b224bdc2dde698b456f";     // base class of mounts (helmet NVG mounts among them)
+    private const string HeadwearClass = "5a341c4086f77401f2541505";
+    private static readonly string[] HelmetMounts =
+    {
+        "5a16b8a9fcdbcb00165aa6ca",   // Norotos Titanium Advanced Tactical Mount (T-7 thermal, PVS-14, PNV-10T, N-15 ...)
+        "689dbded6c7e684817080c29",   // Wilcox L4G24 (game update / WTT-ContentBackport)
+        "689b8883b49f27df1c0873f8",   // Wilcox L4G24, coyote
+    };
     /// <summary>Armor part template -> durability zone key (JuggernautSettings.ArmorZones).</summary>
     public static readonly Dictionary<string, string> PartZones = new();
     /// <summary>Every template that belongs to the set's own parts (inserts, module, ears).</summary>
@@ -169,6 +178,30 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         } } }
     };
 
+    /// <summary>
+    /// Adds to the helmet's mod_nvg slot every mount, night vision and thermal device that other helmets' mod_nvg slots take
+    /// (vanilla and modded helmets), plus the known helmet NVG mounts. Returns how many mounts / devices the slot takes now.
+    /// </summary>
+    public (int Mounts, int Devices) ExtendNvgSlot()
+    {
+        var items = Items;
+        if (!items.TryGetValue(new MongoId(Helmet), out var helmet)) return (0, 0);
+        var filter = helmet.Properties?.Slots?.FirstOrDefault(s => s.Name == "mod_nvg")?.Properties?.Filters?.FirstOrDefault()?.Filter;
+        if (filter == null) return (0, 0);
+        MongoId mount = new(MountClass), nv = new(NightVision), tv = new(ThermalVision), headwear = new(HeadwearClass);
+        var fromHelmets = items.Values
+            .Where(t => t.Type == "Item" && t.Parent == headwear && t.Id != helmet.Id)
+            .SelectMany(t => t.Properties?.Slots ?? Enumerable.Empty<Slot>())
+            .Where(s => s?.Name == "mod_nvg")
+            .SelectMany(s => s.Properties?.Filters ?? Enumerable.Empty<SlotFilter>())
+            .SelectMany(f => f?.Filter ?? Enumerable.Empty<MongoId>());
+        foreach (var id in fromHelmets.Concat(HelmetMounts.Select(x => new MongoId(x))).Distinct().ToList())
+            if (items.TryGetValue(id, out var t) && (t.Parent == mount || t.Parent == nv || t.Parent == tv))
+                filter.Add(id);
+        int mounts = filter.Count(id => items.TryGetValue(id, out var t) && t.Parent == mount);
+        return (mounts, filter.Count - mounts);
+    }
+
     /// <summary>The part a slot comes with: its built-in insert, else the thermal module for mod_nvg, else the first allowed item.</summary>
     public static MongoId? DefaultPart(Slot slot)
     {
@@ -219,7 +252,8 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         // ---- helmet
         var helmet = Clone(Helmet, HelmetDonor, HbHelmets, 10000000, "jug.helmet").Properties;
         var hSlots = HelmetSlots.Select(s => ArmorSlot(Helmet, s.Slot, Insert(s.Key, s.Colliders, new string[0], BluntSoft), s.Colliders, new string[0])).ToList();
-        // one slot, one device: the thermal module (comes with the helmet) or any stock night vision device, swappable.
+        // one slot, one device: the thermal module (comes with the helmet), any stock night vision device, or a helmet NVG
+        // mount (Norotos TATM, Wilcox L4G24) carrying a T-7 / NVG; swappable. Mounts are added in ExtendNvgSlot (after other mods).
         // The module goes first: kits, presets and the boss take the first entry.
         var nightVision = items.Values.Where(t => t.Type == "Item" && t.Parent == new MongoId(NightVision)).Select(t => t.Id).ToList();
         var nvgFilter = new HashSet<MongoId> { new MongoId(Module) };
@@ -323,4 +357,20 @@ public class JuggernautItems(TemplateTable templates, TradersTable traders, Glob
         (item.Properties?.Slots?.Any(s => s.Properties?.Filters?.Any(f =>
             f.ArmorColliders?.Any() == true || f.ArmorPlateColliders?.Any() == true ||
             (f.Plate.HasValue && items.TryGetValue(f.Plate.Value, out var part) && (part.Properties?.ArmorClass ?? 0) > 0)) == true) == true);
+}
+
+/// <summary>Runs after the other mods have added their items: lets the helmet take helmet NVG mounts (and modded NVGs).</summary>
+[Injectable(InjectionType.Singleton, OnLoadOrder.PostLoad + 5)]
+public class JuggernautHelmetMounts(JuggernautItems items, ISptLogger<JuggernautHelmetMounts> log) : IOnLoad
+{
+    public Task OnLoadAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (mounts, devices) = items.ExtendNvgSlot();
+            log.Info($"[Juggernaut] helmet mod_nvg: {mounts} NVG mounts and {devices} devices (thermal module, night vision, thermal)");
+        }
+        catch (Exception ex) { log.Error($"[Juggernaut] helmet NVG mounts not added: {ex.Message}"); }
+        return Task.CompletedTask;
+    }
 }
